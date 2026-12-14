@@ -5,6 +5,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.util.List;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 @Getter
 @NoArgsConstructor
@@ -17,6 +19,7 @@ public class GeminiResponse {
     @AllArgsConstructor
     public static class Candidate {
         private Content content;
+        private String finishReason;
     }
 
     @Getter
@@ -33,11 +36,25 @@ public class GeminiResponse {
         private String text;
     }
 
-    // 복잡한 JSON 껍데기를 까고 순수 알맹이 텍스트만 쏙 빼오는 메서드
-    public String getExtractedText() {
-        if (candidates != null && !candidates.isEmpty() && candidates.get(0).getContent() != null) {
-            return candidates.get(0).getContent().getParts().get(0).getText();
+    /**
+     * 첫 번째 후보의 텍스트. 후보가 없거나(차단 등), 정상 종료(STOP)가 아니거나, 텍스트가 없으면 null.
+     * 오류 문구를 정상 결과처럼 돌려주지 않는다.
+     */
+    public String extractText() {
+        if (candidates == null || candidates.isEmpty()) {
+            return null;
         }
-        return "AI 응답을 불러오지 못했습니다.";
+        Candidate candidate = candidates.get(0);
+        if (candidate == null || (candidate.getFinishReason() != null && !"STOP".equals(candidate.getFinishReason()))) {
+            return null;
+        }
+        if (candidate.getContent() == null || candidate.getContent().getParts() == null) {
+            return null;
+        }
+        String text = candidate.getContent().getParts().stream()
+                .map(part -> part == null ? null : part.getText())
+                .filter(Objects::nonNull)
+                .collect(Collectors.joining());
+        return text.isBlank() ? null : text;
     }
 }

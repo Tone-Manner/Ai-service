@@ -92,4 +92,24 @@ class AiTextServiceTest {
                     .isInstanceOf(AiGenerationException.class);
         }
     }
+
+    @Test
+    @DisplayName("503 뒤에 성공하면 결과를 돌려준다")
+    void recoversAfterSingle503() {
+        feign.FeignException unavailable = mock(feign.FeignException.ServiceUnavailable.class);
+        when(client.generateContent(any(), any())).thenThrow(unavailable).thenReturn(response(FIVE, "STOP"));
+
+        assertThat(service.refineText("늦어서 미안", "친구")).hasSize(5);
+        verify(client, times(2)).generateContent(any(), any());
+    }
+
+    @Test
+    @DisplayName("429 등 503이 아닌 통신 오류는 재시도하지 않는다")
+    void doesNotRetryOtherFeignErrors() {
+        feign.FeignException tooMany = mock(feign.FeignException.TooManyRequests.class);
+        when(client.generateContent(any(), any())).thenThrow(tooMany);
+
+        assertThatThrownBy(() -> service.refineText("늦어서 미안", "친구")).isSameAs(tooMany);
+        verify(client, times(1)).generateContent(any(), any());
+    }
 }

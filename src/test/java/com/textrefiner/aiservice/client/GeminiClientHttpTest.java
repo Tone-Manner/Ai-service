@@ -58,11 +58,11 @@ class GeminiClientHttpTest {
     }
 
     @Test
-    @DisplayName("키는 URL이 아닌 x-goog-api-key 헤더로 가고, 통신 오류는 재시도하지 않는다")
-    void sendsKeyAsHeaderWithoutRetry() {
+    @DisplayName("키는 URL이 아닌 x-goog-api-key 헤더로 가고, 503은 1회만 재시도한 뒤 오류를 전달한다")
+    void sendsKeyAsHeaderAndRetries503Once() {
         assertThatThrownBy(() -> service.refineText("안녕하세요", "친구")).isInstanceOf(FeignException.class);
 
-        assertThat(REQUEST_URIS).containsExactly("/generate");
-        assertThat(KEY_HEADERS).containsExactly("header-test-key");
+        assertThat(REQUEST_URIS).containsExactly("/generate", "/generate");
+        assertThat(KEY_HEADERS).containsExactly("header-test-key", "header-test-key");
     }
 }

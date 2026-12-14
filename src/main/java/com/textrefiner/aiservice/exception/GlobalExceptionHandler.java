@@ -24,7 +24,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     public ResponseEntity<ErrorResponse> handleFeignException(FeignException e) {
         log.error("Gemini 호출 실패. status={}, type={}", e.status(), e.getClass().getSimpleName());
 
-        if (e.getCause() instanceof SocketTimeoutException) {
+        if (isReadTimeout(e.getCause())) {
             return error(HttpStatus.GATEWAY_TIMEOUT, "AI 서비스 응답이 지연되고 있습니다. 잠시 후 다시 시도해주세요.");
         }
         if (e.status() == -1 || e.status() == 429 || e.status() >= 500) {
@@ -57,8 +57,18 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @Override
     protected ResponseEntity<Object> handleExceptionInternal(
             Exception ex, Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        // 직렬화 실패처럼 부모 클래스가 처리하는 5xx도 원인을 남긴다
+        if (status.is5xxServerError()) {
+            log.error("처리하지 못한 예외", ex);
+        }
         Object response = body instanceof ErrorResponse ? body : new ErrorResponse(status.value(), defaultMessage(status));
         return new ResponseEntity<>(response, headers, status);
+    }
+
+    // 연결 타임아웃도 SocketTimeoutException이지만 "연결 불가(503)"로 본다
+    private static boolean isReadTimeout(Throwable cause) {
+        return cause instanceof SocketTimeoutException
+                && !String.valueOf(cause.getMessage()).toLowerCase().startsWith("connect");
     }
 
     private static String defaultMessage(HttpStatusCode status) {
